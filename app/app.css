@@ -724,7 +724,7 @@ body.boot::after { content: ""; position: fixed; left: 50%; top: 50%; width: 26p
 :root.modal .list, :root.modal .side { overflow: hidden; }
 .phone { display: flex; gap: 8px; flex-wrap: wrap; }
 .qr { margin-top: 14px; }
-.qr canvas { display: block; width: min(260px, 100%); height: auto; border-radius: 14px; image-rendering: pixelated; }
+.qr canvas { display: block; width: min(var(--qr-w, 260px), 100%); height: auto; border-radius: 6px; image-rendering: pixelated; } /* the quiet zone keeps the corners clear of the rounding */
 /* asked for less see-through or more contrast: the glass turns to frosted, near-solid panes with a clear edge */
 /* (more contrast, or the Glass slider at 0; Windows' transparency switch alone doesn't count,
    see scene.js) */

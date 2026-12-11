@@ -148,12 +148,14 @@ export function createSettings(ctx) {
     const { default: qrcode } = await import('../lib/vendor/qrcode.js');
     const q = qrcode(0, 'L'); q.addData(url, 'Byte');
     try { q.make(); } catch (e) { console.warn('qr:', e); ctx.toast(T.s.phoneOff); return; } // never silently: pack() keeps it under the limit
-    const n = q.getModuleCount(), px = Math.max(3, Math.floor(480 / (n + 8))) // big enough modules for a phone camera, even for a long list, size = (n + 8) * px;
+    const n = q.getModuleCount(), px = Math.max(3, Math.floor(480 / (n + 8))), size = (n + 8) * px; // modules big enough for a phone camera
     const c = document.createElement('canvas'); c.width = c.height = size;
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); g.fillStyle = '#14201a';
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * px, (y + 4) * px, px, px);
+    c.style.setProperty('--qr-w', `${Math.min(420, Math.max(260, (n + 8) * 2.4))}px`); // one module ≥ ~2.4 css px: dense codes still scan
     c.setAttribute('role', 'img'); c.setAttribute('aria-label', T.s.phone);
     const box2 = $('#phoneQr', box); box2.replaceChildren(c); box2.hidden = false;
+    box2.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); // it opens below the fold: bring it up
   }
 
   function draw(focusSel) {
