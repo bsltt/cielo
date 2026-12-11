@@ -220,7 +220,7 @@ export function createScene(canvas, { src, onFail } = {}) {
   // picture or video every 1.5 s). The header and every pane read the light behind them from it,
   // with the weather's own light on top, and turn their ink light over dark and dark over light,
   // the way Liquid Glass flips its symbols with what is behind it (never whitening the glass).
-  const GW = 48, GH = 27, meter = new OffscreenCanvas(GW, GH).getContext('2d', { willReadFrequently: true });
+  const GW = 48, GH = 27, meter = (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(GW, GH) : Object.assign(document.createElement('canvas'), { width: GW, height: GH })).getContext('2d', { willReadFrequently: true });
   let measuredAt = 0;
   function measure(st, source) {
     try {

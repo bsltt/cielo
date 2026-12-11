@@ -7,7 +7,9 @@
 //   #lg   panes and dialogs: a narrow band along the rim
 //   #lgs  small controls: a wide band, so a button magnifies like a drop
 export function installLens() {
-  if (document.getElementById('lg') || !CSS.supports('backdrop-filter', 'url(#lg)')) return false;
+  // WebKit (every iPhone browser) answers yes to url() in backdrop-filter but then drops the
+  // whole filter, blur included: the pane went see-through. Only Blink draws it.
+  if (document.getElementById('lg') || !CSS.supports('backdrop-filter', 'url(#lg)') || !navigator.userAgentData) return false;
   const bendAt = (depth) => { const t = depth ** (1 / 1.4); return (1 - Math.sqrt(Math.max(0, 1 - (1 - t) ** 2))) ** 1.6; };
   const hex = (v, dir) => { const n = Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0'); return dir === 'x' ? `#${n}0000` : `#00${n}00`; };
   const SAMPLES = [0, .03, .08, .15, .25, .4, .6, .8, 1];

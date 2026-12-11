@@ -119,7 +119,7 @@ a { color: inherit; text-decoration: none; }
 :root.gl-glass .layer.glass::before, :root.gl-glass .settings.glass::before { display: none; }
 :root.gl-glass .scrim { background: transparent; }
 .shell { transition: opacity var(--t2) var(--ease-out), transform var(--t2) var(--ease-out); transform-origin: 50% 30%; }
-:root.gl-glass.back .shell { opacity: 0; transform: scale(.985); } /* behind a dialog the page goes: no text ghosts through the clear glass */ /* behind a dialog the page goes: no text ghosts through the clear glass */
+:root.back .shell { opacity: 0; transform: scale(.985); } /* behind a dialog the page goes, on every path: no text ghosts through the glass */
 /* dialogs float higher: denser material, deeper shadow */
 .layer.glass, .settings.glass, .toast.glass {
   background: linear-gradient(180deg, rgba(255, 255, 255, .32), rgba(255, 255, 255, .06) 38%), var(--g-solid), rgba(250, 250, 246, .3);
