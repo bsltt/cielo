@@ -780,7 +780,7 @@ function preview(p) {
   if ('blur' in p) { st.setProperty('--bg-blur', `${p.blur}px`); scene?.setMediaBlur(p.blur); }
   if ('dim' in p) st.setProperty('--bg-dim', p.dim / 100);
 }
-const settingsUI = createSettings({ canInstall: () => !!installEv, install, weatherNow: () => (wxNow ? describe(wxNow, LANG) : ''), weatherFailed: () => wxErr && !wxNow, S: () => S, data: () => data, update, applyBackground, toast, setMark, render, sync, preview });
+const settingsUI = createSettings({ canInstall: () => !!installEv, install, weatherNow: () => (wxNow ? describe(wxNow, LANG) : ''), weatherFailed: () => wxErr && !wxNow, S: () => S, data: () => data, handoff: () => ({ items: view.items, courses: data.canvas?.courses || [], done: data.done || {}, canvasAt: data.canvas?.at, skywardAt: data.skyward?.at }), update, applyBackground, toast, setMark, render, sync, preview });
 // the first Settings open was the slow one (160 ms): build it while nothing else is going on
 // after the entrance has played (never during it), in the next idle time
 setTimeout(() => (self.requestIdleCallback || ((f) => setTimeout(f, 50)))(() => settingsUI.prewarm(), { timeout: 4000 }), 1600);

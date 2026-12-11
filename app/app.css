@@ -723,8 +723,6 @@ body.boot::after { content: ""; position: fixed; left: 50%; top: 50%; width: 26p
 :root.modal .shell { pointer-events: none; }
 :root.modal .list, :root.modal .side { overflow: hidden; }
 .phone { display: flex; gap: 8px; flex-wrap: wrap; }
-.qr { margin-top: 14px; }
-.qr canvas { display: block; width: min(var(--qr-w, 260px), 100%); height: auto; border-radius: 6px; image-rendering: pixelated; } /* the quiet zone keeps the corners clear of the rounding */
 /* asked for less see-through or more contrast: the glass turns to frosted, near-solid panes with a clear edge */
 /* (more contrast, or the Glass slider at 0; Windows' transparency switch alone doesn't count,
    see scene.js) */
@@ -1262,3 +1260,7 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
 /* with the scene drawing the glass, a morphing dialog is only its content fading on its own layer */
 :root.gl-glass .morphing { will-change: auto; background: transparent !important; }
 :root.gl-glass .morphing > .content, :root.gl-glass .settings.morphing { will-change: opacity; }
+/* the phone code: a small white card, the code in the page's ink, beside the buttons' column */
+.qr { margin-top: 14px; display: inline-block; padding: 12px; border-radius: 18px; background: #fff;
+  box-shadow: 0 0 0 1px rgba(20, 40, 28, .08), 0 6px 18px -8px rgba(20, 40, 28, .35); }
+.qr canvas { display: block; width: var(--qr-w, 200px); height: auto; image-rendering: pixelated; }
