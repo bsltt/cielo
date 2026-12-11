@@ -143,11 +143,12 @@ export function createSettings(ctx) {
   // The phone app gets the list inside the link (after the #): nothing goes to a server.
   async function phone(copy) {
     const { pack } = await import('../lib/handoff.js');
-    const url = WEB_URL + '#' + await pack(ctx.data(), S());
+    const url = WEB_URL + '#' + await pack(ctx.data(), S(), 2953 - WEB_URL.length - 1);
     if (copy) { await navigator.clipboard.writeText(url).then(() => ctx.toast(T.s.phoneCopy + ' ✓'), () => {}); return; }
     const { default: qrcode } = await import('../lib/vendor/qrcode.js');
-    const q = qrcode(0, 'L'); q.addData(url, 'Byte'); q.make();
-    const n = q.getModuleCount(), px = Math.max(2, Math.floor(260 / (n + 8))), size = (n + 8) * px;
+    const q = qrcode(0, 'L'); q.addData(url, 'Byte');
+    try { q.make(); } catch (e) { console.warn('qr:', e); ctx.toast(T.s.phoneOff); return; } // never silently: pack() keeps it under the limit
+    const n = q.getModuleCount(), px = Math.max(3, Math.floor(480 / (n + 8))) // big enough modules for a phone camera, even for a long list, size = (n + 8) * px;
     const c = document.createElement('canvas'); c.width = c.height = size;
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); g.fillStyle = '#14201a';
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * px, (y + 4) * px, px, px);
