@@ -124,6 +124,7 @@ export function createSettings(ctx) {
           <div class="field"><input type="url" id="skywardUrl" value="${esc(s.skyward.url)}" spellcheck="false"><button class="btn" type="button" data-act="connect" data-src="skyward">${t.connect}</button></div></section>
         ${document.documentElement.classList.contains('web') ? installSec(t) : `<section><span class="lbl">${t.phone}</span><p class="hint" style="margin:0 0 12px">${WEB_URL ? t.phoneHint : t.phoneOff}</p>
           ${WEB_URL ? `<div class="phone"><button class="btn" type="button" data-act="phone">${t.phoneShow}</button><button class="btn quiet" type="button" data-act="phone-copy">${t.phoneCopy}</button></div><div class="qr" id="phoneQr" hidden></div>` : ''}</section>`}
+        <p class="hint ver">Cielo ${chrome.runtime.getManifest().version}</p>
         <section><p class="hint" style="margin:0">${t.privacy}</p></section>`;
     },
     keys() {

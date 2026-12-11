@@ -1,6 +1,6 @@
 // Offline shell for the phone app: everything it needs is cached on install, so it opens
 // without a connection; with one, code always comes fresh.
-const V = 'cielo-web-1.3.34';
+const V = 'cielo-web-1.3.35';
 const SHELL = [ "./", "./index.html", "./platform.js", "./manifest.webmanifest", "../app/app.js", "../lib/settings.js", "../lib/i18n.js", "../app/motion.js", "../lib/model.js", "../app/scene.js", "../app/rain.js", "../app/shaders.js", "../app/media.js", "../app/settings-ui.js", "../app/dom.js", "../app/scroll.js", "../app/gestures.js", "../app/picker.js", "../app/weather.js", "../lib/handoff.js", "../lib/vendor/qrcode.js", "../app/touch.js", "../app/lens.js", "../app/spring.js", "../app/app.css", "../app/fonts/gsf-450.woff2", "../app/fonts/gsf-560.woff2", "../app/fonts/gsf-660.woff2", "../app/bg/valley-480.webp", "../app/bg/valley-1920.webp", "../app/bg/valley-2880.webp", "../icons/32.png", "../icons/apple-180.png", "../icons/512.png", "../icons/maskable-512.png" ];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

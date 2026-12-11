@@ -1264,3 +1264,4 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
 .qr { margin-top: 14px; display: inline-block; padding: 12px; border-radius: 18px; background: #fff;
   box-shadow: 0 0 0 1px rgba(20, 40, 28, .08), 0 6px 18px -8px rgba(20, 40, 28, .35); }
 .qr canvas { display: block; width: var(--qr-w, 200px); height: auto; image-rendering: pixelated; }
+.ver { margin: 18px 0 0; opacity: .6; font-variant-numeric: tabular-nums; }

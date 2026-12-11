@@ -3,6 +3,7 @@
 // task list arrives from the computer inside a link (lib/handoff.js).
 import { unpack } from '../lib/handoff.js';
 
+const VERSION = '1.3.35'; // stamped by tools/release.mjs
 const listeners = [];
 const KEY = (area) => `cielo:${area}`;
 const read = (area) => { try { return JSON.parse(localStorage.getItem(KEY(area))) || {}; } catch { return {}; } };
@@ -32,7 +33,7 @@ window.chrome = {
   runtime: {
     id: 'web',
     getURL: (p) => new URL('../' + p, location.href).href,
-    getManifest: () => ({ version: 'web' }),
+    getManifest: () => ({ version: VERSION }),
     // no background here: a refresh comes from the computer (scan the code again)
     sendMessage: async (msg) => (msg?.type === 'detail' ? { error: 'web' } : { ok: true, web: true }),
     onMessage: { addListener() {} },
@@ -56,5 +57,9 @@ document.documentElement.classList.add('web');
 })();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker?.register('sw.js').catch(() => {});
+  // a new version takes over: reload once so the page runs it (an old cached copy kept
+  // showing old bugs after an update)
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.cieloReloaded) { sessionStorage.cieloReloaded = 1; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
 }
