@@ -212,12 +212,12 @@ function drawHeader() {
   $('#greet').innerHTML = `${esc(T.hello[Math.floor(d.getHours() / 6)])}<span class="gd"> · ${esc(date)}</span>`;
   const m = by.missing.length, t = by.today.length;
   const stat = (n, label, cls = '') => `<span class="stat ${cls}"><b>${n}</b>${esc(label)}</span>`;
-  setHTML($('#headline'), !data.canvas && !data.skyward ? esc(T.waiting)
+  setHTML($('#headline'), !data.canvas && !data.skyward ? esc(root.classList.contains('web') ? T.webWaiting : T.waiting)
     : m || t ? (m ? stat(m, T.stat.missing, 'hot') : '') + (t ? stat(t, T.stat.today) : '')
     : `<span class="stat calm">${esc(T.stat.clear)}</span><span class="soft">${esc(T.calm)}</span>`);
   if (lastStat && lastStat !== m + '|' + t) $$('#headline .stat b').forEach((b) => b.classList.add('bump'));
   lastStat = m + '|' + t;
-  $('#headline').setAttribute('aria-label', !data.canvas && !data.skyward ? T.waiting : T.head(m, t));
+  $('#headline').setAttribute('aria-label', !data.canvas && !data.skyward ? (root.classList.contains('web') ? T.webWaiting : T.waiting) : T.head(m, t));
   document.title = m + t ? `(${m + t}) Cielo` : 'Cielo';
   drawSync();
 }
