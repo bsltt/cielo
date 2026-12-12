@@ -124,7 +124,7 @@ export function createSettings(ctx) {
           <div class="field"><input type="url" id="skywardUrl" value="${esc(s.skyward.url)}" spellcheck="false"><button class="btn" type="button" data-act="connect" data-src="skyward">${t.connect}</button></div></section>
         ${document.documentElement.classList.contains('web') ? installSec(t) : `<section><span class="lbl">${t.phone}</span><p class="hint" style="margin:0 0 12px">${WEB_URL ? t.phoneHint : t.phoneOff}</p>
           ${WEB_URL ? `<div class="phone"><button class="btn" type="button" data-act="phone">${t.phoneShow}</button><button class="btn quiet" type="button" data-act="phone-copy">${t.phoneCopy}</button></div><div class="qr" id="phoneQr" hidden></div>` : ''}</section>`}
-        <p class="hint ver">Cielo ${chrome.runtime.getManifest().version}</p>
+        <p class="hint ver">Cielo ${chrome.runtime.getManifest?.().version || ""}</p>
         <section><p class="hint" style="margin:0">${t.privacy}</p></section>`;
     },
     keys() {
@@ -406,20 +406,13 @@ export function createSettings(ctx) {
     if (el && p) el.textContent = ctx.weatherNow() ? `${p.name}: ${ctx.weatherNow()}` : ctx.weatherFailed() ? T.s.wxFail : T.s.wxWait;
   }
 
-  // built once while the page is idle, so the first open only has to show it
-  // in two idle slices (build, then lay out), so neither is a long task
+  // built once while the page is idle, so the first open only has to show it. Only the HTML:
+  // a hidden layout pass here (43-69 ms) dropped frames of the always-running weather and
+  // made the first open no faster (measured: same frames with and without)
   function prewarm() {
     if (!box.hidden || $('nav', box)) return;
     draw();
-    const idle = self.requestIdleCallback || ((f) => setTimeout(f, 50));
-    idle(() => {
-      if (!box.hidden) return;
-      // lay it out once, unseen: styles, fonts and the pill measures are ready for the real open
-      box.style.visibility = 'hidden'; box.hidden = false;
-      movePill(false); segPills(false); void box.offsetWidth;
-      box.hidden = true; box.style.visibility = '';
-      for (const im of $$('img', box)) im.decode?.().catch(() => {});
-    }, { timeout: 3000 });
+    for (const im of $$('img', box)) im.decode?.().catch(() => {});
   }
 
   return { open, close, keydown, weatherChanged, prewarm };

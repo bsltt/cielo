@@ -342,7 +342,7 @@ function drawSide() {
 // their panels), so the panels stay put and the scene draws their glass exactly
 // under them. A narrow screen scrolls the page; there the panels keep CSS glass,
 // which the compositor moves with the scroll in the same frame.
-const wide = matchMedia('(min-width: 900px) and (min-height: 560px)'); // same as the app layout in app.css
+const wide = matchMedia('(min-width: 744px) and (min-height: 560px)'); // same as the app layout in app.css
 let sceneOn = false;
 function panels() {
   const gl = sceneOn && wide.matches; // your own background too: the scene draws it (scene.setMedia)

@@ -433,16 +433,18 @@ export function createScene(canvas, { src, onFail } = {}) {
     return busy;
   }
 
-  // Dynamic resolution, slow to act: every two seconds look at the median frame. Slow
-  // (over 22 ms) steps the rain detail down first, then the canvas, never under .8; fast
-  // again (under 18 ms) steps back up. Seconds right after a resize, a tab switch or a
+  // Dynamic resolution, slow to act: every two seconds look at the median frame against the
+  // display's own frame (60, 90, 120 Hz alike). A third slower steps the rain detail down
+  // first, then the canvas, never under .7; back within the frame steps back up. Seconds right after a resize, a tab switch or a
   // dialog are ignored: they are slow for reasons that pass.
-  let spent = 0, before = 0, capped = false;
+  let spent = 0, before = 0, capped = false, hz = 16.7;
   function adapt(dt, live, now) {
     if (capped || !live || document.hidden || dt > 70 || now < quiet || modal) return;
     if (dtN < dts.length) dts[dtN++] = dt;
     if ((spent += dt) < 2000) return;
-    const med = Float32Array.from(dts.subarray(0, dtN)).sort()[dtN >> 1];
+    const sorted = Float32Array.from(dts.subarray(0, dtN)).sort(), med = sorted[dtN >> 1];
+    // the display's own frame (8.3 ms at 120 Hz, 16.7 at 60): the fastest frames we got
+    hz = Math.max(4, sorted[Math.floor(dtN * .1)]);
     spent = 0; dtN = 0;
     if (before && med > before * .92) {
       // the last step down bought nothing: put it back and stop trying
@@ -450,12 +452,12 @@ export function createScene(canvas, { src, onFail } = {}) {
       rain?.setQuality(rq); capped = true; return;
     }
     before = 0;
-    if (med > 22) {
+    if (med > hz * 1.32) {
       before = med;
       if (rq > .5) rq = Math.max(.5, rq - .25);
-      else if (perf > .8) { perf = Math.max(.8, perf - .1); resize(); }
+      else if (perf > .7) { perf = Math.max(.7, perf - .1); resize(); }
       else before = 0;
-    } else if (med < 18) {
+    } else if (med < hz * 1.08) {
       if (perf < 1) { perf = Math.min(1, perf + .1); resize(); }
       else if (rq < 1) rq = Math.min(1, rq + .25);
     }
@@ -476,7 +478,7 @@ export function createScene(canvas, { src, onFail } = {}) {
     if (lost || !imgTex) { running = false; return; }
     // a dialog is open: the weather behind it keeps going at half rate
     if (modal && amt.dim > .98 && (skip = !skip)) { raf = requestAnimationFrame(loop); return; }
-    if (last && now - last < 13 && panelsMoving < now && !animating) { raf = requestAnimationFrame(loop); return; }
+    if (last && now - last < 6 && panelsMoving < now && !animating) { raf = requestAnimationFrame(loop); return; } // the weather runs at the display's rate (120 Hz too); only past ~160 Hz does it skip
     if (frame(now)) raf = requestAnimationFrame(loop);
     else running = false;
   }

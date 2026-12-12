@@ -137,10 +137,10 @@ a { color: inherit; text-decoration: none; }
   grid-template-columns: minmax(0, 3fr) minmax(290px, 1fr);
 }
 .layout.solo { grid-template-columns: minmax(0, 1fr); max-width: 1040px; margin-inline: auto; }
-@media not ((min-width: 900px) and (min-height: 560px)) { .layout { grid-template-columns: minmax(0, 1fr); } }
+@media not ((min-width: 744px) and (min-height: 560px)) { .layout { grid-template-columns: minmax(0, 1fr); } }
 /* the app layout (nothing scrolls but the panels, the scene draws their glass): laptops,
    desktops and tablets held sideways */
-@media (min-width: 900px) and (min-height: 560px) {
+@media (min-width: 744px) and (min-height: 560px) {
   html, body { height: 100%; overflow: hidden; }
   .shell { height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding-bottom: clamp(18px, 2.4vw, 40px); }
   .layout { flex: 1; min-height: 0; align-items: stretch; }
@@ -339,7 +339,7 @@ html { scrollbar-width: none; } /* the page itself only scrolls on narrow layout
 
 /* ---------- side ---------- */
 .side { display: grid; gap: var(--gap); }
-@media not ((min-width: 900px) and (min-height: 560px)) { .side { position: static; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); } }
+@media not ((min-width: 744px) and (min-height: 560px)) { .side { position: static; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); } }
 .card { padding: 18px 20px 20px; }
 .card h3 { margin: 0; font-size: 1.02rem; font-weight: 600; }
 .card .hint { margin: 2px 0 14px; color: var(--ink-3); font-size: .84rem; }
@@ -982,7 +982,7 @@ h1 b, h1 .stat b { -webkit-text-fill-color: currentColor; }
 
 /* 1.3.19 — the right column: the scroll bar has its own gutter (it sat over the rows' edge), and
    every row's date, the open icon and the group count line up on the same two edges */
-@media (min-width: 900px) and (min-height: 560px) { .list { padding-right: 13px; } }
+@media (min-width: 744px) and (min-height: 560px) { .list { padding-right: 13px; } }
 @media (min-width: 721px) {
   .task { padding-right: 6px; }
   .r-side { gap: 4px; }
@@ -1148,7 +1148,7 @@ h1 b, h1 .stat b { -webkit-text-fill-color: currentColor; }
 /* ================= 1.3.25 — space ================= */
 /* less dead space: the list is narrower (a row is read left to right, so its middle stayed empty) and the
    side column gets that room */
-@media (min-width: 900px) and (min-height: 560px) { .layout:not(.solo) { grid-template-columns: minmax(0, 2.1fr) minmax(300px, 1fr); } }
+@media (min-width: 744px) and (min-height: 560px) { .layout:not(.solo) { grid-template-columns: minmax(0, 2.1fr) minmax(300px, 1fr); } }
 /* a row's gain and its date sit together, the gain in the "better grade" green used in Your grade */
 @media (min-width: 721px) { .r-due { min-width: 5.6em; } .r-side .gain { margin-right: 2px; } }
 .gain { padding: 2px 7px; font-size: .76rem; color: var(--good); background: color-mix(in oklab, var(--good) 12%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--good) 28%, transparent); }
@@ -1252,7 +1252,7 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
   background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, .04) 45%, rgba(255, 255, 255, .12)),
     color-mix(in oklab, var(--tint-strong) calc(8% + var(--glass-k, .6) * 22% + var(--solid, 0) * 70%), transparent);
 }
-@media (min-width: 900px) and (min-height: 560px) { .layout:not(.solo) .list { min-height: min(100%, var(--side-h, 0px)); } }
+@media (min-width: 744px) and (min-height: 560px) { .layout:not(.solo) .list { min-height: min(100%, var(--side-h, 0px)); } }
 /* a dialog in motion is one flat layer the GPU only moves: its inner glass lenses (backdrop
    filters) would be redrawn at every scale, the dropped frames; they return when it lands */
 .morphing { will-change: translate, scale; }
@@ -1265,3 +1265,6 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
   box-shadow: 0 0 0 1px rgba(20, 40, 28, .08), 0 6px 18px -8px rgba(20, 40, 28, .35); }
 .qr canvas { display: block; width: var(--qr-w, 200px); height: auto; image-rendering: pixelated; }
 .ver { margin: 18px 0 0; opacity: .6; font-variant-numeric: tabular-nums; }
+/* inside a dialog whose glass the scene draws, what is behind a control is already frosted:
+   a second blur per button/tile cost 30-50 ms of GPU each time a dialog landed (measured) */
+:root.gl-glass .layer *, :root.gl-glass .settings * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
