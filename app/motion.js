@@ -28,7 +28,7 @@ export function motion() {
 
 const SHEET = [0.32, 0.72, 0, 1];          // the iOS sheet curve (Vaul)
 const OUT = [0.23, 1, 0.32, 1];            // strong ease-out for leaving
-const OPEN = { type: 'spring', visualDuration: 0.36, bounce: 0 };
+const OPEN = { type: 'spring', visualDuration: 0.28, bounce: 0 };
 
 let onMove = null;
 export function onMotion(f) { onMove = f; } // the scene: redraw the glass for as long as a dialog moves
@@ -47,7 +47,7 @@ export function present(el, show, { sheet = false, from = null } = {}) {
   if (sheet) {
     if (show && !moving) el.style.translate = '0 100%';
     keys = { translate: show ? '0 0' : '0 100%', opacity: 1, scale: 1 };
-    opts = show ? { duration: 0.42, ease: SHEET } : { duration: 0.26, ease: SHEET };
+    opts = show ? { duration: 0.34, ease: SHEET } : { duration: 0.22, ease: SHEET };
   } else {
     if (show && !moving) {
       // the origin: the middle of what was tapped, in the dialog's own box (its rest place)
@@ -56,10 +56,10 @@ export function present(el, show, { sheet = false, from = null } = {}) {
       el.style.opacity = '0'; el.style.scale = '0.88'; el.style.translate = '0 0';
     }
     keys = show ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.92 };
-    opts = show ? OPEN : { duration: 0.2, ease: OUT };
+    opts = show ? OPEN : { duration: 0.16, ease: OUT };
   }
   const a = el._pres = animate(el, keys, opts);
-  onMove?.(show ? 520 : 320);
+  onMove?.(show ? 440 : 280);
   return a.finished.then(() => {
     if (seq !== el._presSeq) return false;
     el._pres = null;

@@ -1275,3 +1275,7 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
 @media (max-width: 720px) {
   .layer, .settings, .settings.open, .settings:not(.open) { transform: none; }
 }
+/* the water on the window (drops.js): over the scene, under everything else; it steps back with the scene behind a dialog */
+.drops { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity var(--t3) var(--ease-out); }
+:root.modal .drops { opacity: .45; }
+:root[data-bg="image"] .drops, :root.no-scene .drops { display: none; }

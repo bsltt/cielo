@@ -26,6 +26,7 @@
 // hidden or the scene is still; with a dialog open the weather runs at half rate.
 
 import { createRain } from './rain.js';
+import { createDrops } from './drops.js';
 import { MAX, VERT, GAUSS, frag, F, ALL } from './shaders.js';
 
 const ease = (x) => 1 - Math.pow(1 - x, 4); // close to cubic-bezier(.23,1,.32,1)
@@ -79,6 +80,7 @@ export function createScene(canvas, { src, onFail } = {}) {
     | (a.snow > .001 ? F.SNOW : 0) | (cap > .001 ? F.CAP : 0)
     | (a.cloud > .01 || a.sun > .01 || a.dusk > .01 ? F.SKY : 0) | (a.night > .01 ? F.NIGHT : 0);
   const rain = createRain(gl); // null without half-float targets: rain falls back to fog
+  const drops = rain ? createDrops(canvas, src) : null; // the water on the window (drops.js, over this canvas)
 
   const vb = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, vb);
@@ -396,6 +398,7 @@ export function createScene(canvas, { src, onFail } = {}) {
     // whole window; dialogs read the same window dimmed behind them
     if (now - headAt > 250) {
       headAt = now; pageLight = lightAt(0, 0, vw, vh);
+      drops?.light(pageLight / .62); // the drops refract the daylight photo: dimmed to the sky they sit in
       const dk = toneOf(skyDark ? 'dark' : 'light', pageLight) === 'dark';
       if (dk !== skyDark) { skyDark = dk; document.documentElement.classList.toggle('sky-dark', dk); dirty = true; }
     }
@@ -428,7 +431,8 @@ export function createScene(canvas, { src, onFail } = {}) {
     hand.on += (hand.ton - hand.on) * (1 - Math.exp(-dt / 220));
     adapt(dt, live, now);
     if (mediaFresh) { mediaFresh = false; grabMedia(); }
-    if (rain && amt.rain > .001) { rain.setIntensity(amt.rain, amt.wind); rain.update(dt, Math.min(1, amt.rain), !live); }
+    // drops.js has the window's drops while it runs: ours only drain
+    if (rain && amt.rain > .001) { rain.setIntensity(drops?.active ? 0 : amt.rain, amt.wind); rain.update(dt, Math.min(1, amt.rain), !live); }
     draw(clock, now);
     return busy;
   }
@@ -542,6 +546,7 @@ export function createScene(canvas, { src, onFail } = {}) {
     if (!rain && mix.rain) mix = { ...mix, fog: Math.max(mix.fog || 0, .8), rain: 0 };
     for (const key of KEYS) if (key !== 'dim') goal[key] = +mix[key] || 0;
     program(needs(goal, goal.snow)); // start building the shader the new weather settles on
+    drops?.set(goal.rain, goal.storm);
     wake();
   }
   // still = nothing moves: the loop sleeps once the mix has settled
