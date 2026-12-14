@@ -1255,11 +1255,7 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
 @media (min-width: 744px) and (min-height: 560px) { .layout:not(.solo) .list { min-height: min(100%, var(--side-h, 0px)); } }
 /* a dialog in motion is one flat layer the GPU only moves: its inner glass lenses (backdrop
    filters) would be redrawn at every scale, the dropped frames; they return when it lands */
-.morphing { will-change: translate, scale; }
-.morphing * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-/* with the scene drawing the glass, a morphing dialog is only its content fading on its own layer */
-:root.gl-glass .morphing { will-change: auto; background: transparent !important; }
-:root.gl-glass .morphing > .content, :root.gl-glass .settings.morphing { will-change: opacity; }
+
 /* the phone code: a small white card, the code in the page's ink, beside the buttons' column */
 .qr { margin-top: 14px; display: inline-block; padding: 12px; border-radius: 18px; background: #fff;
   box-shadow: 0 0 0 1px rgba(20, 40, 28, .08), 0 6px 18px -8px rgba(20, 40, 28, .35); }
@@ -1268,3 +1264,14 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
 /* inside a dialog whose glass the scene draws, what is behind a control is already frosted:
    a second blur per button/tile cost 30-50 ms of GPU each time a dialog landed (measured) */
 :root.gl-glass .layer *, :root.gl-glass .settings * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* ================= dialogs: placed by CSS, moved by Motion (motion.js) =================
+   CSS only says where a dialog rests; opacity, scale and translate are animated from script,
+   so no CSS transition of their own fights it (the old transitions and the clip-path morph). */
+.layer, .settings, .settings.open, .settings:not(.open) { transition: none; opacity: 1; }
+.settings, .settings.open, .settings:not(.open) { transform: translate(-50%, -50%); transform-origin: 50% 50%; }
+.layer { transform: translateX(-50%); transform-origin: 50% 40%; will-change: opacity, scale, translate; }
+.settings { will-change: opacity, scale, translate; }
+@media (max-width: 720px) {
+  .layer, .settings, .settings.open, .settings:not(.open) { transform: none; }
+}

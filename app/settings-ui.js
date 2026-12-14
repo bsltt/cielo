@@ -1,4 +1,4 @@
-import { glassMorph, shapeOf, SPRINGS } from './motion.js';
+import { present } from './motion.js';
 // Settings: one glass panel with tabs on the left. Every change applies live.
 import { DEFAULTS, EFFECTS, originOf, WEB_URL } from '../lib/settings.js';
 import { T, LANGS, LANG } from '../lib/i18n.js';
@@ -361,7 +361,7 @@ export function createSettings(ctx) {
   function open(which) {
     if (which) tab = which;
     lastFocus = document.activeElement;
-    const src = shapeOf($('#settingsBtn')); // before the DOM changes (a measure after forces a full layout)
+    const at = $('#settingsBtn')?.getBoundingClientRect(); // before the DOM changes
     draw();
     clearTimeout(closing); closeSeq++;
     box.hidden = false; scrim.hidden = false;
@@ -369,21 +369,18 @@ export function createSettings(ctx) {
     setModal(true);
     void box.offsetWidth; // start the entrance now, not on a frame a background tab may never get
     box.classList.add('open'); scrim.classList.add('open');
-    // wide screens: the glass grows out of the settings button (motion.js); a phone keeps its sheet
-    if (wide.matches) glassMorph(box, { from: src, to: 'full', p: 1, spring: SPRINGS.open, content: box });
+    present(box, true, { sheet: !wide.matches, from: at }); // in place on wide screens, a sheet on a phone (motion.js)
     focusT = setTimeout(() => $(`[data-tab="${tab}"]`, box)?.focus(), 60);
   }
   function close() {
     if (box.hidden) return;
-    const home = shapeOf($('#settingsBtn'));
     box.classList.remove('open'); scrim.classList.remove('open');
     clearTimeout(closing); clearTimeout(focusT);
     const alone = $('#layer').hidden;
     if (alone) setModal(false); // the page takes focus back now, while the panel fades out
     const me = ++closeSeq;
     const hide = () => { if (me !== closeSeq || box.classList.contains('open')) return; box.hidden = true; if (alone && $('#layer').hidden) scrim.hidden = true; };
-    if (wide.matches) glassMorph(box, { to: home || 'shrink', p: 0, spring: SPRINGS.close, content: box }).then((ok) => ok && hide());
-    else Promise.all(box.getAnimations().map((a) => a.finished)).then(hide, hide);
+    present(box, false, { sheet: !wide.matches }).then((ok) => ok && hide());
     closing = setTimeout(hide, 900); // a background tab may never finish them
     (lastFocus?.isConnected ? lastFocus : $('#settingsBtn')).focus?.({ preventScroll: true, focusVisible: document.documentElement.classList.contains('kbd') });
   }

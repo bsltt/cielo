@@ -2,7 +2,7 @@
 // only your own marks (done / hidden / collapsed) and your settings.
 import { getSettings, saveSettings, withDefaults, applyPatch } from '../lib/settings.js';
 import { T, LANG, setLang } from '../lib/i18n.js';
-import { motion, glassMorph, shapeOf, SPRINGS, onMotionFrame } from './motion.js';
+import { motion, present, onMotion } from './motion.js';
 import { DAY, mergeSources, visibleItems, kindOf, impactOf, courseOutlook, groupItems, GROUPS, weekLoad, dueLabel, agoLabel, niceCourse, norm, isFinished } from '../lib/model.js';
 import { createScene } from './scene.js';
 import { loadBg, isVideo } from './media.js';
@@ -532,38 +532,14 @@ function layerHTML(it) {
 
 let layerKey = null, layerLast = null, layerBusy = null;
 
-// The layer grows out of the task you clicked and shrinks back into it.
-// Interruptible: a close that starts while the open still plays (or the other way round)
-// starts from where the layer is on screen now, never from its end state. A close holds its
-// last frame (fill) until the layer is hidden, so it never flashes back open for a frame.
+// The detail opens in place over the dimmed page and leaves quicker; on a phone it is a sheet
+// that rises from the bottom edge (motion.js). Interruptible both ways.
 const phone = matchMedia('(max-width: 720px)');
-function morph(layer, from, closing) {
-  const live = layer._anim?.playState === 'running';
-  const now = live ? { transform: getComputedStyle(layer).transform, opacity: +getComputedStyle(layer).opacity } : null;
-  layer._anim?.cancel(); layer._fade?.cancel();
-  const content = layer.querySelector('.content');
-  let anim;
-  if (phone.matches) {
-    // on a phone the detail is a sheet: it rises from the bottom edge and leaves the same way
-    layer.style.translate = ''; layer.style.scale = ''; layer._shape = null;
-    const up = { transform: 'translate3d(0, 0, 0)' }, down = { transform: 'translate3d(0, 100%, 0)' };
-    const M = motion(), duration = closing ? M.t2 : M.t3;
-    anim = layer.animate([now ? { transform: now.transform } : closing ? up : down, closing ? down : up],
-      { duration, easing: M.ease, fill: closing ? 'forwards' : 'none' });
-  } else {
-    // Wide screens: the glass grows out of the row it came from and shrinks back into it (motion.js)
-    layer._anim?.cancel();
-    const src = from;
-    return glassMorph(layer, closing ? { to: src || 'shrink', p: 0, spring: SPRINGS.close } : { from: src, to: 'full', p: 1, spring: SPRINGS.open, content });
-  }
-  layer._anim = anim;
-  scene?.kick(anim.effect.getTiming().duration + 60); // the glass under it follows every frame
-  return settle(anim, anim.effect.getTiming().duration);
-}
+const morph = (layer, closing, from) => present(layer, !closing, { sheet: phone.matches, from });
 async function openDetail(key, from) {
   const it = view.byKey.get(key);
   if (!it) return;
-  const src = shapeOf(from); // measured before the DOM changes: after, it forced a full style and layout pass (120 ms)
+  const at = from?.isConnected ? from.getBoundingClientRect() : null; // read before the DOM changes (no forced layout)
   // a close still playing is caught where it is: morph() starts from the layer's place on screen
   const layer = $('#layer'), scrim = $('#scrim');
   layerKey = key;
@@ -575,7 +551,7 @@ async function openDetail(key, from) {
   setModal(true);
   requestAnimationFrame(() => scrim.classList.add('open'));
   glassScroll($('.scroll', layer)); elasticScroll($('.scroll', layer)); // the content is new each time: so is its bar (the old one cleans itself up)
-  const landed = morph(layer, src);
+  const landed = morph(layer, false, at);
   $('.x', layer).focus({ preventScroll: true });
   if (!it.sources?.includes('canvas') || !it.url) return;
 
@@ -621,17 +597,17 @@ function reflow(box, change, fresh) {
 function closeDetail(flung) {
   const layer = $('#layer'), scrim = $('#scrim');
   if (layer.hidden || !layerKey) return layerBusy;
-  const key = layerKey, home = shapeOf(rowOf(key)); // measured before anything changes
+  const key = layerKey;
   layerKey = null;
   scrim.classList.remove('open');
   layer.style.pointerEvents = 'none'; // leaving: clicks go through it to the page (to open the next task)
   if ($('#settings').hidden) setModal(false); // the page comes forward (and takes clicks) while the detail leaves
   const target = rowOf(key);
-  layerBusy = (flung === true ? Promise.resolve() : morph(layer, home, true)).then(() => {
+  layerBusy = (flung === true ? Promise.resolve() : morph(layer, true)).then(() => {
     layerBusy = null;
     if (layerKey) return; // opened again while it was leaving
     layer.hidden = true;
-    layer._anim?.cancel(); layer._fade?.cancel(); // the held last frame goes with it
+    layer.style.opacity = ''; layer.style.scale = ''; layer.style.translate = ''; // hidden: back to its rest state for the next open
     if ($('#settings').hidden) scrim.hidden = true;
     const back = layerLast?.isConnected ? layerLast : target && $('.open', target);
     back?.focus?.({ preventScroll: true, focusVisible: root.classList.contains('kbd') }); // a ring only for keyboard users
@@ -877,7 +853,7 @@ async function freshen() {
   // 1920 px covers screens up to about 1600 CSS px at this render scale; bigger ones get the 2880 px file
   const big = innerWidth * Math.min(devicePixelRatio || 1, 1.25) > 1920;
   scene = createScene($('#scene'), { src: new URL(`bg/valley-${big ? 2880 : 1920}.webp`, import.meta.url).href, onFail: () => { sceneOn = false; root.classList.remove('has-scene'); root.classList.add('no-scene'); panels(); } });
-  onMotionFrame(() => scene?.kick(50)); // a glass shape moved this frame: the scene redraws it
+  onMotion((ms) => scene?.kick(ms)); // a dialog moves: the scene redraws its glass every frame meanwhile
   if (location.pathname.includes('/dev/')) window.__cielo = { get scene() { return scene; } }; // dev page only
   await applyBackground(true);
   render();
