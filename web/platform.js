@@ -3,7 +3,7 @@
 // task list arrives from the computer inside a link (lib/handoff.js).
 import { unpack } from '../lib/handoff.js';
 
-const VERSION = '1.3.38'; // stamped by tools/release.mjs
+const VERSION = '1.3.39'; // stamped by tools/release.mjs
 const listeners = [];
 const KEY = (area) => `cielo:${area}`;
 const read = (area) => { try { return JSON.parse(localStorage.getItem(KEY(area))) || {}; } catch { return {}; } };

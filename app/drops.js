@@ -16,7 +16,7 @@ const PRESETS = [
 ];
 
 export function createDrops(after, photoUrl) {
-  let fx = null, gl = null, canvas = null, loading = null, on = false, amount = 0, storm = 0, raf = 0, last = 0, total = 0;
+  let fx = null, gl = null, canvas = null, loading = null, on = false, amount = 0, storm = 0, raf = 0, last = 0, total = 0, feeding = false, shown = null;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   async function boot() {
@@ -29,7 +29,9 @@ export function createDrops(after, photoUrl) {
     // our own context first: transparent, straight alpha (its compose pass writes rgb + coverage)
     gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no webgl2');
-    fx = new RaindropFX({ canvas, width: canvas.width, height: canvas.height, background: photoUrl, backgroundBlurSteps: 2, mist: false, spawnLimit: 500 });
+    fx = new RaindropFX({ canvas, width: canvas.width, height: canvas.height, background: photoUrl, backgroundBlurSteps: 2, mist: false, spawnLimit: 500,
+      // softer rim shadow (the default drew a dark outline round each drop) and a small glint
+      raindropDiffuseLight: [0.1, 0.1, 0.1], raindropShadowOffset: 0.5, raindropSpecularLight: [0.16, 0.16, 0.16], raindropSpecularShininess: 96 });
     fx.renderer.drawBackground = () => { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); };
     tune();
     await fx.renderer.loadAssets();
@@ -76,7 +78,15 @@ export function createDrops(after, photoUrl) {
     // rain 0..1+ (drizzle .3, rain 1), storm 0..1
     set(rain, st = 0) { amount = rain; storm = st; tune(); run(); },
     get active() { return on; },
-    // how bright the scene is against the photo (1 = as the photo): a storm or the night dims them
-    light(k) { k = Math.max(.3, Math.min(1.1, k)); if (canvas && Math.abs(k - (canvas._k || 1)) > .03) { canvas._k = k; canvas.style.filter = k > .97 && k < 1.03 ? '' : `brightness(${k.toFixed(2)})`; } },
+    // What the drops refract: the scene as it is now (its canvas, just drawn), so a drop over a
+    // pane shows the pane, and a storm or the night darkens them; the daylight photo made them white.
+    feed(src) {
+      if (!fx || !on || feeding) return;
+      feeding = true;
+      createImageBitmap(src).then((bm) => {
+        fx.options.background = bm; fx.renderer.options.background = bm;
+        return fx.renderer.reloadBackground().then(() => { shown?.close(); shown = bm; });
+      }).catch(() => {}).finally(() => { feeding = false; });
+    },
   };
 }

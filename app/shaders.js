@@ -79,19 +79,19 @@ float snowLayer(vec2 p, float t, float L) {
 // brighter; far ones short and faint.
 float rainFall(vec2 p, float t, float L) {
   vec2 q = p;
-  q.x += q.y * (.05 + .22 * uWind);
-  float cw = mix(11., 5.5, L);
+  q.x += q.y * (.04 + .26 * uWind);
+  float cw = mix(9., 4.5, L);
   float col = floor(q.x / cw);
   float h = h21(vec2(col, 13. + L * 31.));
-  if (h > mix(.42, .6, L)) return 0.;
+  if (h > mix(.3, .45, L) + .25 * uStorm) return 0.;
   float speed = mix(1500., 650., L) * (.8 + .4 * h);
-  float len = mix(95., 30., L) * (.7 + .6 * h21(vec2(col, 3. + L)));
+  float len = mix(140., 45., L) * (.7 + .6 * h21(vec2(col, 3. + L)));
   float cyc = uView.y * (.6 + .8 * h21(vec2(col, 5. + L))) + len * 2.;
   float y = mod(q.y - t * speed - h * 997., cyc);
   if (y > len) return 0.;
   float x = abs(fract(q.x / cw) - (.3 + .4 * h21(vec2(col, 7. + L)))) * cw;
-  float w = mix(.9, .45, L);
-  return smoothstep(w + .7, 0., x) * sin(y / len * 3.14159) * mix(.9, .4, L);
+  float w = mix(.5, .25, L);
+  return smoothstep(w + .6, 0., x) * pow(sin(y / len * 3.14159), 1.5) * mix(.5, .16, L);
 }
 
 // The sky of the photo (bright, high, smooth) is where the weather paints clouds, sun and
@@ -269,7 +269,7 @@ void main() {
       win *= 1. - shade * .09 * rainK;
       // the rain itself, falling behind the glass (three depths)
       float rf = (rainFall(p, t, 0.) + rainFall(p + 37., t, .5) + rainFall(p + 91., t, 1.)) * rainK * (.75 + .35 * uStorm);
-      win = mix(win, vec3(.88, .91, .95) * (.72 + .4 * dot(win, LUM)), min(rf, 1.) * .7);
+      win = mix(win, vec3(.86, .89, .93) * (.62 + .5 * dot(win, LUM)), min(rf, 1.) * .42);
       float cov;
       vec3 lens = waterLens(textureLod(uWater, cuv, 0.), p, rainK, cov);
       if (cov > 0.) win = mix(win, skyWeather(lens, p, iu, t, sky), cov); // the drop sees the same sky (dark in a storm)

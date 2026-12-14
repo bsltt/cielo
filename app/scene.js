@@ -139,7 +139,7 @@ export function createScene(canvas, { src, onFail } = {}) {
   const FX = {
     rain: { rain: 1, cloud: .55 },
     drizzle: { rain: .4, fog: .1, cloud: .6 },
-    storm: { rain: 1.45, cloud: .95, storm: 1, wind: .8 },
+    storm: { rain: 1.6, cloud: 1, storm: 1, wind: 1, fog: .25 },
     snow: { snow: 1, cloud: .55 },
     fog: { fog: 1, cloud: .35 },
     clouds: { cloud: .85, wind: .3 },
@@ -148,7 +148,7 @@ export function createScene(canvas, { src, onFail } = {}) {
     night: { night: 1, cloud: .15 },
     still: {},
   };
-  let flash = 0, nextFlash = 0, modal = false, skip = false, skyDark = false, headAt = 0, pageLight = .6;
+  let fedAt = 0, flash = 0, nextFlash = 0, modal = false, skip = false, skyDark = false, headAt = 0, pageLight = .6;
   let capAmt = 0; // snow settled on the panels: builds up while it snows, melts when it stops
   const hand = { x: -1e4, y: -1e4, on: 0, ton: 0, lx: -1e4, ly: -1e4 };
   let panels = [];
@@ -398,15 +398,14 @@ export function createScene(canvas, { src, onFail } = {}) {
     // whole window; dialogs read the same window dimmed behind them
     if (now - headAt > 250) {
       headAt = now; pageLight = lightAt(0, 0, vw, vh);
-      drops?.light(pageLight / .62); // the drops refract the daylight photo: dimmed to the sky they sit in
       const dk = toneOf(skyDark ? 'dark' : 'light', pageLight) === 'dark';
       if (dk !== skyDark) { skyDark = dk; document.documentElement.classList.toggle('sky-dark', dk); dirty = true; }
     }
     // lightning: now and then a double flash in a storm
     if (amt.storm > .3 && live) {
       // far-off lightning: a soft glow in the clouds every 20-45 s, not a camera flash
-      if (now > nextFlash) { nextFlash = now + 20000 + Math.random() * 25000; flash = .22 + Math.random() * .12; }
-      else if (flash > 0) { flash = Math.max(0, flash - dt / 700); if (flash < .1 && flash > .095 && Math.random() < .4) flash = .16; }
+      if (now > nextFlash) { nextFlash = now + 8000 + Math.random() * 14000; flash = .4 + Math.random() * .2; }
+      else if (flash > 0) { flash = Math.max(0, flash - dt / 520); if (flash < .14 && flash > .13 && Math.random() < .55) flash = .3; } // the flicker of a real strike
     } else flash = 0;
     // the glass strength glides to the slider (about 250 ms), never steps
     if (glassK !== glassGoal) { glassK += (glassGoal - glassK) * (calm.matches ? 1 : 1 - Math.exp(-dt / 70)); if (Math.abs(glassGoal - glassK) < .002) glassK = glassGoal; busy = true; }
@@ -434,6 +433,7 @@ export function createScene(canvas, { src, onFail } = {}) {
     // drops.js has the window's drops while it runs: ours only drain
     if (rain && amt.rain > .001) { rain.setIntensity(drops?.active ? 0 : amt.rain, amt.wind); rain.update(dt, Math.min(1, amt.rain), !live); }
     draw(clock, now);
+    if (drops?.active && now - fedAt > 1200) { fedAt = now; drops.feed(canvas); }
     return busy;
   }
 
@@ -546,7 +546,7 @@ export function createScene(canvas, { src, onFail } = {}) {
     if (!rain && mix.rain) mix = { ...mix, fog: Math.max(mix.fog || 0, .8), rain: 0 };
     for (const key of KEYS) if (key !== 'dim') goal[key] = +mix[key] || 0;
     program(needs(goal, goal.snow)); // start building the shader the new weather settles on
-    drops?.set(goal.rain, goal.storm);
+    drops?.set(goal.rain, goal.storm); fedAt = 0;
     wake();
   }
   // still = nothing moves: the loop sleeps once the mix has settled
