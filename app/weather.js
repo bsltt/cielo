@@ -94,13 +94,15 @@ export function mix(cur, now = new Date()) {
 }
 
 export function startWeather(place, onMix) {
-  let timer = 0, stopped = false;
+  let timer = 0, stopped = false, told = false;
   async function tick() {
     if (stopped || !place) return;
     try {
       const { wx } = await chrome.storage.local.get('wx');
       let cur = wx && wx.key === `${place.lat},${place.lon}` && Date.now() - wx.at < EVERY ? wx.cur : null;
       if (!cur) {
+        // the last one we had (up to 6 h old) shows at once, so the page never opens in one weather and changes to another
+        if (!told && wx && wx.key === `${place.lat},${place.lon}` && Date.now() - wx.at < 6 * 36e5) { const s = localSun(place); onMix(mix({ ...wx.cur, sunrise: s?.rise, sunset: s?.set }), wx.cur); }
         cur = await fetchNow(place);
         await chrome.storage.local.set({ wx: { key: `${place.lat},${place.lon}`, at: Date.now(), cur } });
       }
@@ -113,6 +115,7 @@ export function startWeather(place, onMix) {
       timer = setTimeout(tick, RETRY); // offline: try again soon
       out = [null, null, e];
     }
+    told = true;
     onMix(...out); // outside the try: a throwing handler is not "offline"
   }
   tick();

@@ -1,33 +1,29 @@
-// The backdrop: one photograph seen through a rainy window, and the liquid glass
-// of the dashboard panels, drawn together in a single WebGL2 pass.
+// The backdrop and the glass of the interface, in WebGL2, as three layers that only ever read
+// the one under them:
 //
-//   photo   "Misty Green Valley" (Super Visuals backgrounds library), cover-fit,
-//           with a slow drift so the scene breathes
-//   effect  rain  simulated drops on a misted window (rain.js): they land, merge, run
-//                 down in fits and starts and wipe the condensation; each one is a
-//                 lens that shows the valley small and upside down
-//           fog   low mist drifting through the valley
-//           still the photo alone; nothing is drawn after it settles
-//   glass   every panel registered with setPanels() is drawn here, under its DOM
-//           element: blurred and lifted material, edges that bend the scene like a
-//           thick lens (with a little dispersion), a rim lit from above, a soft
-//           shadow, and a light that follows the pointer. The DOM element only
-//           carries the content; its opacity is the material's opacity, and its
-//           on-screen box (transforms included) is the material's shape.
+//   1 background  one photograph (or your own picture or video), cover-fit, drifting slowly
+//   2 weather     over it: clouds, sun, night, mist, rain and snow falling, and the water on the
+//                 window (drops.js). Layers 1 and 2 are drawn together into one texture: the world.
+//   3 interface   every panel registered with setPanels() as a pane of liquid glass, and the big
+//                 numbers (glyphs.js). Glass looks at the world texture, sharp and frosted, so
+//                 any weather shows through any pane, with nothing to add per effect. The weather
+//                 touches the panes too: snow lies on them and can be swept off (snow.js), rain
+//                 splashes on the top edge and drips off the bottom one.
 //
-//   weather rain | drizzle | storm | snow | fog | clouds | clear | still, or the real weather
-//           (setWeather): each is a mix of the same ingredients (rain intensity, mist, snow,
-//           cloud cover, storm, sun, night, dusk, wind) that ease into each other. Clouds,
-//           sun and night only touch the sky of the photo; the valley takes the light.
+// The DOM element only carries the content; its opacity is the material's opacity, and its
+// on-screen box (transforms included) is the material's shape.
 //
-// Cost: the blur is computed once at load; the canvas renders 1:1 up to 3.2 MP and only
-// steps down after two seconds of slow frames (rain detail goes first). A resize draws in
-// the same task, so the canvas is never shown cleared. Nothing runs while the tab is
-// hidden or the scene is still; with a dialog open the weather runs at half rate.
+// Weather: rain | drizzle | storm | snow | fog | clouds | clear | still, or the real one
+// (setWeather): each is a mix of the same ingredients that ease into each other.
+//
+// Cost: the canvas renders 1:1 up to 1.5 MP and only steps down after seconds of slow frames.
+// A resize draws in the same task, so the canvas is never shown cleared. Nothing runs while the
+// tab is hidden or the scene is still; with a dialog open the weather runs at half rate.
 
-import { createRain } from './rain.js';
 import { createDrops } from './drops.js';
-import { MAX, VERT, GAUSS, frag, F, ALL } from './shaders.js';
+import { createSnow, COLS } from './snow.js';
+import { createGlyphs } from './glyphs.js';
+import { MAX, CAP, VERT, GAUSS, world, ui, F, WORLD, UI } from './shaders.js';
 
 const ease = (x) => 1 - Math.pow(1 - x, 4); // close to cubic-bezier(.23,1,.32,1)
 
@@ -52,35 +48,46 @@ export function createScene(canvas, { src, onFail } = {}) {
     for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[name] = gl.getUniformLocation(p, name); }
     return { p, u };
   };
-  // The opening shaders build in the background too (KHR_parallel_shader_compile): asking a
-  // program's status right away blocks until the driver is done, which was the stall of a
-  // few hundred ms when the page opened. load() waits for them alongside the photo.
-  const full = { pending: build(frag(ALL)) }, gauss = { pending: build(GAUSS) };
-  const settle = async (v) => {
-    while (par && !gl.getProgramParameter(v.pending, par.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 16));
-    Object.assign(v, finish(v.pending)); v.pending = null;
-  };
-  const compiled = Promise.all([settle(full), settle(gauss)]);
-  // Lean variants of the scene shader, one per mix of weather parts in use, built in the
-  // background (KHR_parallel_shader_compile); until one is linked the full shader draws.
-  const variants = new Map([[ALL, full]]); let lastMask = ALL;
-  function program(m) {
-    let v = variants.get(m);
-    if (!v) { v = { pending: build(frag(m)) }; variants.set(m, v); }
-    if (v.pending) {
-      if (par && !gl.getProgramParameter(v.pending, par.COMPLETION_STATUS_KHR)) return full;
-      try { Object.assign(v, finish(v.pending)); } catch (e) { console.warn('scene:', e); v.p = full.p; v.u = full.u; }
-      v.pending = null;
+  // Shaders build in the background (KHR_parallel_shader_compile): asking a program's status
+  // right away blocks until the driver is done, a stall of a few hundred ms.
+  const gauss = { pending: build(GAUSS) };
+  const linked = (v) => {
+    if (!v.pending) return true;
+    if (par && !gl.getProgramParameter(v.pending, par.COMPLETION_STATUS_KHR)) return false;
+    const p = v.pending; v.pending = null;
+    try { Object.assign(v, finish(p)); } catch (e) {
+      // a driver that refuses one mix of weather keeps drawing with the last that worked; with none, the page goes without the scene
+      const K = Object.values(kinds).find((k) => k.last); console.warn('scene:', e);
+      if (!K) throw e;
+      Object.assign(v, Object.values(kinds).find((k) => [...k.made.values()].includes(v)).last);
     }
+    return true;
+  };
+  const settle = async (v) => { while (!linked(v)) await new Promise((r) => setTimeout(r, 16)); };
+  // Each layer's shader comes in lean variants, one per mix of weather parts: only the ones the
+  // weather in use needs are ever built. While a new one builds, the last one keeps drawing (and
+  // frame() holds the change of weather until it is there, so nothing pops in).
+  const kinds = { world: { src: world, all: WORLD, made: new Map(), last: null }, ui: { src: ui, all: UI, made: new Map(), last: null } };
+  function variant(kind, mask) {
+    const K = kinds[kind], m = mask & K.all;
+    let v = K.made.get(m);
+    if (!v) K.made.set(m, v = { pending: build(K.src(m)) });
     return v;
   }
+  const built = (mask) => [variant('world', mask), variant('ui', mask)].every(linked);
+  function program(kind, mask) {
+    const K = kinds[kind], v = variant(kind, mask);
+    return linked(v) ? (K.last = v) : K.last;
+  }
   // which weather parts this frame needs (the same thresholds the shader tests)
-  const needs = (a = amt, cap = capAmt) => (a.rain > .001 && rain ? F.RAIN : 0)
+  const needs = (a = amt, cap = snow.active) => (a.rain > .001 ? F.RAIN : 0)
     | (Math.max(a.fog, .15 * Math.min(a.rain, 1) + .45 * a.snow + .2 * a.storm) > .001 ? F.FOG : 0)
-    | (a.snow > .001 ? F.SNOW : 0) | (cap > .001 ? F.CAP : 0)
+    | (a.snow > .001 ? F.SNOW : 0) | (cap ? F.CAP : 0)
     | (a.cloud > .01 || a.sun > .01 || a.dusk > .01 ? F.SKY : 0) | (a.night > .01 ? F.NIGHT : 0);
-  const rain = createRain(gl); // null without half-float targets: rain falls back to fog
-  const drops = rain ? createDrops(canvas, src) : null; // the water on the window (drops.js, over this canvas)
+  const drops = createDrops(); // the water on the window
+  const snow = createSnow(MAX); // the snow on the panes
+  const glyphs = createGlyphs(gl); // the numbers
+  let numbers = [], lastMask = 0; // numbers: live list of elements; lastMask: the weather parts last drawn
 
   const vb = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, vb);
@@ -99,6 +106,26 @@ export function createScene(canvas, { src, onFail } = {}) {
     return t;
   };
   const target = (w, h) => { const t = tex(w, h), fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, fb, w, h }; };
+
+  const plain = (fmt, filter) => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.texImage2D(gl.TEXTURE_2D, 0, fmt, 1, 1, 0, fmt === gl.R8 ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return t;
+  };
+  const dropsTex = plain(gl.RGBA8, gl.LINEAR), capTex = plain(gl.R8, gl.LINEAR);
+  // the world (background + weather) at the canvas's size with three mip levels (what a lens
+  // blurs a little), and its frosted copy at a quarter of it
+  let view = null;
+  function worldTarget() {
+    if (view?.w === W && view.h === H) return view;
+    if (view) for (const T of [view, view.A, view.B]) { gl.deleteFramebuffer(T.fb); gl.deleteTexture(T.t); }
+    const t = tex(W, H, Math.min(4, Math.floor(Math.log2(Math.max(W, H))) + 1)), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    const bw = Math.max(1, Math.round(W / 4)), bh = Math.max(1, Math.round(H / 4));
+    return (view = { t, fb, w: W, h: H, A: target(bw, bh), B: target(bw, bh) });
+  }
 
   // tileable fog noise, made once (value noise, 4 octaves)
   const noiseTex = (() => {
@@ -148,15 +175,16 @@ export function createScene(canvas, { src, onFail } = {}) {
     night: { night: 1, cloud: .15 },
     still: {},
   };
-  let fedAt = 0, flash = 0, nextFlash = 0, modal = false, skip = false, skyDark = false, headAt = 0, pageLight = .6;
-  let capAmt = 0; // snow settled on the panels: builds up while it snows, melts when it stops
-  const hand = { x: -1e4, y: -1e4, on: 0, ton: 0, lx: -1e4, ly: -1e4 };
+  let flash = 0, nextFlash = 0, modal = false, skip = false, skyDark = false, headAt = 0, pageLight = .6;
+  let wet = 0; // the window's drops: fade in when the library is ready, out when it dries
+  const stir = { x: 0, y: 0 }; // the air the hand drags along (px/s, smoothed)
+  const hand = { x: -1e4, y: -1e4, on: 0, ton: 0, vx: 0, vy: 0, at: 0 };
   let panels = [];
   let scale = 1, perf = 1, W = 0, H = 0, vw = 0, vh = 0;
   let running = false, last = 0, clock = 0, revealAt = 0, reveal = 0, lost = false;
   const ptr = { x: -1e4, y: -1e4, vx: 0, vy: 0, tx: -1e4, ty: -1e4, on: 0, ton: 0 };
   // frame times of the last two seconds, for the resolution ladder
-  const dts = new Float32Array(320); let dtN = 0, quiet = 0, rq = 1; // two seconds of frames, up to 160 Hz
+  const dts = new Float32Array(320); let dtN = 0, quiet = 0; // two seconds of frames, up to 160 Hz
 
   function resize() {
     vw = innerWidth; vh = innerHeight;
@@ -165,13 +193,29 @@ export function createScene(canvas, { src, onFail } = {}) {
     scale = Math.min(devicePixelRatio || 1, 1, Math.sqrt(1.5e6 / (vw * vh))) * perf;
     W = Math.max(1, Math.round(vw * scale)); H = Math.max(1, Math.round(vh * scale));
     dirty = true;
-    rain?.resize(vw, vh, devicePixelRatio);
+    drops.resize(vw, vh);
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W; canvas.height = H;          // this clears the canvas: draw now, not next frame
       if (imgTex && !lost) draw(clock, performance.now());
     }
     quiet = performance.now() + 1500;
     wake();
+  }
+
+  // a frosted copy of src in A (B is scratch): rounds of a separable Gaussian, from mip level lod
+  function frost(src, A, B, rounds, lod) {
+    gl.useProgram(gauss.p);
+    gl.viewport(0, 0, A.w, A.h);
+    gl.uniform2f(gauss.u.uOut, A.w, A.h);
+    gl.uniform1i(gauss.u.uSrc, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    for (let i = 0; i < rounds; i++) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, B.fb); gl.bindTexture(gl.TEXTURE_2D, i ? A.t : src);
+      gl.uniform1f(gauss.u.uLod, i ? 0 : lod); gl.uniform2f(gauss.u.uDir, 1, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, A.fb); gl.bindTexture(gl.TEXTURE_2D, B.t);
+      gl.uniform1f(gauss.u.uLod, 0); gl.uniform2f(gauss.u.uDir, 0, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   // A picture on the GPU: the photo itself (with mipmaps) and its frosted copy (a quarter of the
@@ -188,30 +232,19 @@ export function createScene(canvas, { src, onFail } = {}) {
     gl.bindTexture(gl.TEXTURE_2D, st.tex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
     gl.generateMipmap(gl.TEXTURE_2D);
-    const { A, B } = st, bw = A.w, bh = A.h;
-    gl.useProgram(gauss.p);
-    gl.viewport(0, 0, bw, bh);
-    gl.uniform2f(gauss.u.uOut, bw, bh);
-    gl.uniform1i(gauss.u.uSrc, 0);
-    gl.activeTexture(gl.TEXTURE0);
-    let src0 = st.tex, lod = 2;
-    for (let i = 0; i < 3; i++) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, B.fb); gl.bindTexture(gl.TEXTURE_2D, src0);
-      gl.uniform1f(gauss.u.uLod, lod); gl.uniform2f(gauss.u.uDir, 1, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, A.fb); gl.bindTexture(gl.TEXTURE_2D, B.t);
-      gl.uniform1f(gauss.u.uLod, 0); gl.uniform2f(gauss.u.uDir, 0, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      src0 = A.t; lod = 0;
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    st.blur = A.t;
+    frost(st.tex, st.A, st.B, 3, 2);
+    st.blur = st.A.t;
   }
   const use = (st) => { imgTex = st.tex; blur = st.blur; iw = st.w; ih = st.h; dirty = true; };
   const valley = {}, mine = {};
   let media = null, mediaFresh = false, mediaLod = 0, gifTimer = 0;
 
+  // the shaders the opening weather needs (apply() names it), or nothing to wait for
+  const opening = async () => { const m = needs(goal, goal.snow > .01); await Promise.all([settle(gauss), settle(variant('world', m)), settle(variant('ui', m))]); };
   async function load() {
     // decoded off the main thread; an <img>.decode() can wait on a page that is not painting
-    [img] = await Promise.all([fetch(src).then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })), compiled]);
+    [img] = await Promise.all([fetch(src).then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })), settle(gauss)]);
+    await opening();
     upload(valley, img, img.width, img.height);
     measure(valley, img);
     img.close(); img = null;
@@ -274,7 +307,8 @@ export function createScene(canvas, { src, onFail } = {}) {
   // shows as an edge cutting through the list. Box reads are cheap when layout is clean;
   // the computed style (opacity, corner radius) is re-read only when something changed.
   const R = new Float32Array(MAX * 4), M = new Float32Array(MAX * 4);
-  let count = 0, dirty = true;
+  let dirty = true, moved = true;
+  const beds = []; // the panes weather can land on, for snow.js
   const styles = new WeakMap(), ids = new WeakMap();
   let nextId = 1;
   const idOf = (el) => ids.get(el) ?? (ids.set(el, nextId++), nextId - 1);
@@ -292,9 +326,9 @@ export function createScene(canvas, { src, onFail } = {}) {
   }
   function readPanels(now) {
     const fresh = dirty || panelsMoving >= now || animating;
-    dirty = false;
+    dirty = false; moved = fresh;
     let n = 0;
-    const wet = [];
+    beds.length = 0;
     // more panes than the shader holds: the dialogs keep their glass, the last page panes go
     const room = MAX - panels.filter((p) => p.dialog && !p.el.hidden).length;
     let pages = 0;
@@ -326,55 +360,95 @@ export function createScene(canvas, { src, onFail } = {}) {
       // the box may be scaled by a transform; keep the corner in proportion
       const k = sh ? 1 : el.offsetWidth ? r.width / el.offsetWidth : 1;
       R.set([r.left + r.width / 2, top + h / 2, r.width / 2, h / 2], n * 4);
-      // meta: corner, opacity, no snow settles (a dialog, or a pane cut by its column), rain lands (not on dialogs)
+      // meta: corner, opacity, bare (no weather lands: a dialog, or a pane cut by its column), dark ground
       const t = dialog ? toneOf(st.tone, pageLight * (1 - .38 * amt.dim)) : skyDark ? 'dark' : 'light';
       if (t !== st.tone) { st.tone = t; el.dataset.tone = t; }
-      M.set([rad * k, op, cut || dialog ? 1 : 0, (dialog ? 0 : 1) + (st.tone === 'dark' ? 2 : 0)], n * 4);
-      if (!dialog && op > .5) wet.push({ id: idOf(el), x0: r.left, y0: top, x1: r.right, y1: bottom, ax: r.left, ay: r.top });
+      M.set([rad * k, op, cut || dialog ? 1 : 0, st.tone === 'dark' ? 2 : 0], n * 4);
+      if (!dialog && !cut && op > .5) beds.push({ id: idOf(el), row: n, x: r.left, y: top, w: r.width, tall: CAP[0] + CAP[1] * Math.max(0, Math.min(1, (Math.min(r.width, h) - 40) / 220)) });
       n++;
     }
-    rain?.setSurfaces(wet);
-    return (count = n);
+    return n;
   }
 
-  function draw(t, now) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, W, H);
-    const mask = needs(); const main = program(mask); lastMask = main === full ? -mask - 1 : mask;
-    gl.useProgram(main.p);
-    const u = main.u;
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, imgTex); gl.uniform1i(u.uImg, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, blur); gl.uniform1i(u.uBlur, 1);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.uniform1i(u.uNoise, 2);
-    if (rain) {
-      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, rain.water); gl.uniform1i(u.uWater, 3);
-      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, rain.wiped); gl.uniform1i(u.uWiped, 4);
-      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, rain.front); gl.uniform1i(u.uFront, 5);
-    }
-    gl.uniform2f(u.uCanvas, W, H);
+  const bind = (u, name, unit, t) => { if (!u[name]) return; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u[name], unit); };
+  // what both layers know: the view, the time, the weather's light
+  function shared(u, t) {
+    bind(u, 'uNoise', 2, noiseTex);
     gl.uniform2f(u.uView, vw, vh);
     gl.uniform1f(u.uScale, W / vw);
-    gl.uniform4fv(u.uCover, coverFor(t));
     gl.uniform1f(u.uTime, t);
-    gl.uniform1f(u.uRain, amt.rain);
-    gl.uniform1f(u.uFog, amt.fog);
-    gl.uniform1f(u.uSnow, amt.snow);
-    gl.uniform1f(u.uCloud, amt.cloud); gl.uniform1f(u.uStorm, amt.storm); gl.uniform1f(u.uSun, amt.sun);
-    gl.uniform1f(u.uNight, amt.night); gl.uniform1f(u.uDusk, amt.dusk); gl.uniform1f(u.uWind, amt.wind);
-    gl.uniform1f(u.uDim, amt.dim); gl.uniform1f(u.uFlash, flash);
-    gl.uniform1f(u.uCap, capAmt);
-    gl.uniform3f(u.uHand, hand.x, hand.y, hand.on);
+    gl.uniform1f(u.uRain, amt.rain); gl.uniform1f(u.uCloud, amt.cloud); gl.uniform1f(u.uStorm, amt.storm); gl.uniform1f(u.uSun, amt.sun);
+    gl.uniform1f(u.uNight, amt.night); gl.uniform1f(u.uDusk, amt.dusk); gl.uniform1f(u.uWind, amt.wind); gl.uniform1f(u.uFlash, flash);
+  }
+  function draw(t, now) {
+    const mask = needs(), V = worldTarget();
+    lastMask = mask;
+
+    // layers 1 and 2: the world
+    const A = program('world', mask), B = program('ui', mask);
+    if (!A || !B) return; // the first ones are still building
+    const a = A.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, V.fb);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(A.p);
+    shared(a, t);
+    bind(a, 'uImg', 0, imgTex); bind(a, 'uBlur', 1, blur); bind(a, 'uDrops', 3, dropsTex);
+    gl.uniform4fv(a.uCover, coverFor(t));
+    gl.uniform1f(a.uFog, amt.fog); gl.uniform1f(a.uSnow, amt.snow); gl.uniform1f(a.uWet, wet);
+    gl.uniform3f(a.uHand, hand.x, hand.y, hand.on); gl.uniform2f(a.uStir, stir.x, stir.y);
+    gl.uniform1f(a.uReveal, reveal);
+    gl.uniform1f(a.uBgLod, imgTex === mine.tex ? mediaLod : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const n = readPanels(now), digits = panels.length ? glyphs.read(numbers, moved, opacityOf) : 0;
+    if (n || digits) {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, V.t); gl.generateMipmap(gl.TEXTURE_2D);
+      frost(V.t, V.A, V.B, 2, 2);
+    }
+
+    // layer 3: the interface
+    const u = B.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(B.p);
+    shared(u, t);
+    bind(u, 'uWorld', 0, V.t); bind(u, 'uSoft', 1, V.A.t); bind(u, 'uCapT', 3, capTex); bind(u, 'uNumT', 4, glyphs.tex);
+    gl.uniform1f(u.uDim, amt.dim);
     gl.uniform1f(u.uFrost, glassK);
     gl.uniform1f(u.uBend, glassK);
-    gl.uniform1f(u.uReveal, reveal);
-    if (u.uBgLod) gl.uniform1f(u.uBgLod, imgTex === mine.tex ? mediaLod : 0);
     gl.uniform1f(u.uSolid, solid.matches ? 1 : Math.max(0, 1 - glassK / .12) ** 2); // eases in over the last steps of the slider
     gl.uniform3f(u.uPtr, ptr.x, ptr.y, ptr.on);
-    const n = readPanels(now);
     gl.uniform1i(u.uN, n);
     gl.uniform4fv(u.uRect, R);
     gl.uniform4fv(u.uMeta, M);
+    gl.uniform1i(u.uNumN, digits);
+    gl.uniform4fv(u.uNumR, glyphs.rect); gl.uniform4fv(u.uNumA, glyphs.uv); gl.uniform4fv(u.uNumC, glyphs.ink); gl.uniform1fv(u.uNumS, glyphs.size);
+    if (u.uClumpN) { gl.uniform1i(u.uClumpN, clumpN); gl.uniform4fv(u.uClump, snow.clumps); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  // what the weather layer reads from its simulations, stepped once per frame
+  let clumpN = 0, late = false, owed = 0;
+  function simulate(dt, live) {
+    // while a pane moves, the water (the one cost that is not the scene's own draw) updates every
+    // other frame: the frames belong to the pane
+    if (panelsMoving > last + 130 && (late = !late)) { owed += dt; return snow.active; }
+    dt += owed; owed = 0;
+    if (amt.rain > .001 && drops.ready) {
+      const still = !live && wet > .99; // reduced motion: the water stays where it is
+      if (!still) {
+        const surface = drops.step(live ? Math.min(dt, 50) / 1000 : 0);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, dropsTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, surface);
+      }
+    }
+    const was = snow.active;
+    if (goal.snow > .01 || was) {
+      clumpN = snow.step(live ? dt : 0, beds, goal.snow > .01, { x: live ? hand.x : -1e4, y: hand.y });
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, capTex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, COLS, MAX, 0, gl.RED, gl.UNSIGNED_BYTE, snow.data);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    }
+    return snow.active;
   }
 
   // One frame; returns whether anything still moves.
@@ -387,7 +461,11 @@ export function createScene(canvas, { src, onFail } = {}) {
     let busy = live;
     // effects cross-fade
     const k = calm.matches ? 1 : 1 - Math.exp(-dt / 900);
+    // (once the shader that can draw both the old weather and the new one is there)
+    const set = built(needs() | needs(goal, goal.snow > .01));
+    if (!set) busy = true;
     for (const key of KEYS) {
+      if (!set && key !== 'dim') continue;
       const kk = key === 'dim' ? (calm.matches ? 1 : 1 - Math.exp(-dt / 140)) : k;
       const d = goal[key] - amt[key];
       if (Math.abs(d) > .002) { amt[key] += d * kk; busy = true; } else amt[key] = goal[key];
@@ -422,24 +500,24 @@ export function createScene(canvas, { src, onFail } = {}) {
       else if (!ptr.ton) ptr.on = 0;
     }
     if (panelsMoving > now) busy = true;
-    // snow builds up on the panels over about a minute and melts in a few seconds
-    const capGoal = goal.snow;
-    if (capGoal && calm.matches) capAmt = 1;
-    else if (capGoal && live) capAmt = Math.min(1, capAmt + dt / 60000);
-    else if (!capGoal && capAmt > 0) { capAmt = Math.max(0, capAmt - dt / 2500); busy = true; }
     hand.on += (hand.ton - hand.on) * (1 - Math.exp(-dt / 220));
+    // the air follows the hand, and settles in half a second once it stops
+    if (now - hand.at > 60) hand.vx = hand.vy = 0;
+    const ak = 1 - Math.exp(-dt / (Math.abs(hand.vx) + Math.abs(hand.vy) > 1 ? 90 : 380));
+    stir.x += (Math.max(-900, Math.min(900, hand.vx)) - stir.x) * ak; stir.y += (Math.max(-900, Math.min(900, hand.vy)) - stir.y) * ak;
+    // the drops show with the rain, but never before they are there
+    const wg = drops.ready ? Math.min(1, amt.rain * 1.6) : 0;
+    if (Math.abs(wg - wet) > .004) { wet += (wg - wet) * (calm.matches || !revealAt ? 1 : 1 - Math.exp(-dt / 350)); busy = true; } else wet = wg;
     adapt(dt, live, now);
     if (mediaFresh) { mediaFresh = false; grabMedia(); }
-    // drops.js has the window's drops while it runs: ours only drain
-    if (rain && amt.rain > .001) { rain.setIntensity(drops?.active ? 0 : amt.rain, amt.wind); rain.update(dt, Math.min(1, amt.rain), !live); }
+    if (simulate(dt, live)) busy = true;
     draw(clock, now);
-    if (drops?.active && now - fedAt > 1200) { fedAt = now; drops.feed(canvas); }
     return busy;
   }
 
   // Dynamic resolution, slow to act: every two seconds look at the median frame against the
-  // display's own frame (60, 90, 120 Hz alike). A third slower steps the rain detail down
-  // first, then the canvas, never under .7; back within the frame steps back up. Seconds right after a resize, a tab switch or a
+  // display's own frame (60, 90, 120 Hz alike). A third slower steps the canvas
+  // down, never under .7; back within the frame steps back up. Seconds right after a resize, a tab switch or a
   // dialog are ignored: they are slow for reasons that pass.
   let spent = 0, before = 0, capped = false, hz = 16.7;
   function adapt(dt, live, now) {
@@ -452,20 +530,15 @@ export function createScene(canvas, { src, onFail } = {}) {
     spent = 0; dtN = 0;
     if (before && med > before * .92) {
       // the last step down bought nothing: put it back and stop trying
-      if (perf < 1) { perf = Math.min(1, perf + .1); resize(); } else rq = Math.min(1, rq + .25);
-      rain?.setQuality(rq); capped = true; return;
+      perf = Math.min(1, perf + .1); resize();
+      capped = true; return;
     }
     before = 0;
     if (med > hz * 1.32) {
       before = med;
-      if (rq > .5) rq = Math.max(.5, rq - .25);
-      else if (perf > .7) { perf = Math.max(.7, perf - .1); resize(); }
+      if (perf > .7) { perf = Math.max(.7, perf - .1); resize(); }
       else before = 0;
-    } else if (med < hz * 1.08) {
-      if (perf < 1) { perf = Math.min(1, perf + .1); resize(); }
-      else if (rq < 1) rq = Math.min(1, rq + .25);
-    }
-    rain?.setQuality(rq);
+    } else if (med < hz * 1.08 && perf < 1) { perf = Math.min(1, perf + .1); resize(); }
   }
 
 
@@ -505,25 +578,17 @@ export function createScene(canvas, { src, onFail } = {}) {
     if (over || ptr.on > .001) wake();
   }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { ptr.ton = 0; hand.ton = 0; wake(); });
-  // The hand on the window: flakes step aside and the mist parts; passing over the rain
-  // nudges the drops (nothing disappears); pressing and dragging wipes the mist away.
+  // The hand on the window: flakes are carried along and the mist parts, drops lean away and the
+  // heavy ones run, and snow on a pane is swept off.
   addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch' && !e.buttons) return;
-    const vx = e.clientX - hand.x, vy = e.clientY - hand.y;
-    hand.x = e.clientX; hand.y = e.clientY;
-    const bare = !e.target.closest?.('button, a, input, label') && !panels.some((p) => p.dialog && p.el.contains(e.target));
-    hand.ton = bare ? 1 : 0;
-    if (!rain || goal.rain < .2 || calm.matches || !bare) { hand.lx = -1e4; return; }
-    if (Math.abs(vx) + Math.abs(vy) < 80) rain.nudge(hand.x, hand.y, vx, vy);
-    const pressing = e.buttons & 1 && !e.target.closest?.('.glass');
-    if (!pressing) { hand.lx = -1e4; return; }
-    const r = e.pointerType === 'touch' ? 30 : 26;
-    if (hand.lx < -9e3) { hand.lx = hand.x; hand.ly = hand.y; }
-    const dx = hand.x - hand.lx, dy = hand.y - hand.ly, len = Math.hypot(dx, dy);
-    if (len < r * .45) return;
-    const steps = Math.min(12, Math.ceil(len / (r * .45)));
-    for (let i = 1; i <= steps; i++) rain.touch(hand.lx + dx * i / steps, hand.ly + dy * i / steps, r);
-    hand.lx = hand.x; hand.ly = hand.y;
+    const now = performance.now(), dx = e.clientX - hand.x, dy = e.clientY - hand.y, ms = now - hand.at;
+    hand.x = e.clientX; hand.y = e.clientY; hand.at = now;
+    const near = Math.abs(dx) + Math.abs(dy) < 300;
+    if (near && ms > 0) { const k = 1000 / Math.max(ms, 4); hand.vx = dx * k; hand.vy = dy * k; }
+    // behind an open dialog the window is out of reach
+    hand.ton = panels.some((p) => p.dialog && p.el.contains(e.target)) ? 0 : 1;
+    if (near && hand.ton && goal.rain > .2 && !calm.matches) drops.push(hand.x, hand.y, dx, dy);
   }, { passive: true });
   // panels that move or fade (an entrance, a card that hides) keep the frames coming
   const kick = (ms = 120) => { panelsMoving = Math.max(panelsMoving, performance.now() + ms); wake(); };
@@ -540,23 +605,26 @@ export function createScene(canvas, { src, onFail } = {}) {
   addEventListener('scroll', (e) => { const t = e.target; if (t === document || panels.some(({ el }) => t !== el && t.contains?.(el))) kick(); }, { passive: true, capture: true });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; sleep(); onFail?.(); });
 
+  let water = null; // a promise while the rain is loading
   function apply() {
-    let mix = effect === 'real' ? (real ? { ...FX[real.fx] || {}, ...real } : FX.clouds) : FX[effect];
-    // no rain simulation (WebGL without float targets): the rain shows as mist instead
-    if (!rain && mix.rain) mix = { ...mix, fog: Math.max(mix.fog || 0, .8), rain: 0 };
+    const mix = effect === 'real' ? (real ? { ...FX[real.fx] || {}, ...real } : FX.clouds) : FX[effect];
     for (const key of KEYS) if (key !== 'dim') goal[key] = +mix[key] || 0;
-    program(needs(goal, goal.snow)); // start building the shader the new weather settles on
-    drops?.set(goal.rain, goal.storm); fedAt = 0;
+    // before the page shows there is nothing to ease from: it opens in its weather
+    if (!revealAt) for (const key of KEYS) amt[key] = goal[key];
+    const m = needs(goal, goal.snow > .01); variant('world', m); variant('ui', m); // start building the shaders the new weather settles on
+    water = drops.set(goal.rain, goal.storm);
     wake();
   }
   // still = nothing moves: the loop sleeps once the mix has settled
   const liveFx = () => effect !== 'still' && !calm.matches;
 
   resize();
-  const ready = load().then(() => true, (e) => { console.warn('scene:', e); onFail?.(); return false; });
+  const ready = Promise.resolve().then(load).then(() => true, (e) => { console.warn('scene:', e); onFail?.(); return false; });
 
   const api = {
     ready,
+    // everything the first picture needs: the photo, the shaders and (if it rains) the water
+    settled: () => Promise.all([ready, water]).then(([ok]) => ok),
     // rain | drizzle | storm | snow | fog | clouds | clear | still | real
     setEffect(name) {
       effect = name === 'real' || FX[name] ? name : 'rain';
@@ -575,6 +643,8 @@ export function createScene(canvas, { src, onFail } = {}) {
       for (const { el } of panels) { sized.observe(el); changed.observe(el, { attributes: true, attributeFilter: ['hidden', 'class', 'style'] }); }
       dirty = true; kick();
     },
+    // a live list of elements whose text is drawn as glass (their own fill goes transparent)
+    setNumbers(list) { numbers = list; dirty = true; kick(); },
     // el: a loaded <img> or <video> (null: back to the valley); blurPx: the Background blur setting
     setMedia(el, blurPx = 0) {
       clearInterval(gifTimer); gifTimer = 0;
@@ -597,7 +667,7 @@ export function createScene(canvas, { src, onFail } = {}) {
     reveal(instant) { if (!revealAt) { revealAt = instant ? -1e9 : performance.now(); } wake(); },
     get scale() { return scale; },
     get variant() { return lastMask; },
-    _rain: rain,
+    _drops: drops, _snow: snow,
     // dev: one frame drawn synchronously at a given time, for measuring
     _frame: (t, keep) => { if (imgTex) { if (!keep) last = 0; frame(t); } },
   };

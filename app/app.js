@@ -349,6 +349,7 @@ function panels() {
   root.classList.toggle('gl-glass', gl);
   // the dialogs last: they sit above the page, and their glass is drawn above its glass
   scene?.setPanels(gl ? [$('#capsule'), $('#list'), ...$$('.card:not([hidden])'), { el: $('#layer'), dialog: true }, { el: $('#settings'), dialog: true }] : []);
+  scene?.setNumbers(gl ? $('#headline').getElementsByTagName('b') : []);
 }
 // A dialog pushes the page back (it dims and recedes) instead of blurring it every frame.
 function back(on) { root.classList.toggle('back', on); scene?.setModal(on); }
@@ -513,7 +514,7 @@ function layerHTML(it) {
   const st = data.done[it.key] ? 'done' : it.status;
   return `<div class="content">
     <div class="scroll">
-      <div class="row1"><span class="t-course"><i style="--c:${colorOf(it)}"></i><span>${esc(niceCourse(it.course))}</span></span><span class="chip st-${esc(st)}">${esc(T.d.st[st] || st)}</span><span class="badge">${esc(from)}</span><span class="acts">${copyBtn('title', T.d.copyTitle, true)}<button class="icon-btn x" type="button" data-act="close" aria-label="${esc(T.s.close)}">${ICON.x}</button></span></div>
+      <div class="row1"><span class="t-course"><i style="--c:${colorOf(it)}"></i><span>${esc(niceCourse(it.course))}</span></span>${T.d.st[st] || st ? `<span class="chip st-${esc(st)}">${esc(T.d.st[st] || st)}</span>` : ''}<span class="badge">${esc(from)}</span><span class="acts">${copyBtn('title', T.d.copyTitle, true)}<button class="icon-btn x" type="button" data-act="close" aria-label="${esc(T.s.close)}">${ICON.x}</button></span></div>
       <h2 id="layerTitle">${esc(it.title)}</h2>
       <div class="facts" id="facts">${facts(it, null)}</div>
       ${it.absent ? `<p class="note">${esc(T.d.absent)}</p>` : ''}
@@ -857,23 +858,22 @@ async function freshen() {
   if (location.pathname.includes('/dev/')) window.__cielo = { get scene() { return scene; } }; // dev page only
   await applyBackground(true);
   render();
-  // the photo comes into focus, then the page settles onto it; a slow GPU never holds the page back
-  // the page shows once the photo and the typeface are ready (never later than 700 ms): no font swap, no pop
-  const [gl] = await Promise.all([Promise.race([scene?.ready ?? false, wait(1200).then(() => null)]), Promise.race([document.fonts.ready, wait(1200)])]);
-  // a late scene fades in over the page that is already up: the panes keep their CSS glass until the
-  // scene's own glass is fully on screen (dropping it at once left them bare for a moment: the flash)
-  const start = (late) => {
-    root.classList.add('has-scene'); scene.reveal(late);
-    const on = () => { sceneOn = true; root.classList.remove('no-scene'); panels(); };
-    if (late && !calm.matches) setTimeout(on, 340); else on();
-  };
-  if (gl) start(false);
-  else { root.classList.add('no-scene'); scene?.ready.then((ok) => { if (ok) start(true); }); } // late: the photo is already up, no second reveal
-  // the page shows on the frame after the scene has drawn the photo (it showed one frame early, on bare ground)
-  if (gl) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // One picture, shown whole: the photo, the shaders, the rain's simulation and the typeface are
+  // all ready, and the scene has drawn the page's glass, before anything appears (a slow network
+  // or GPU never holds it past 4 s). The cover over the page (body.boot) is then the only thing that fades.
+  const late = Symbol(), by = (p, ms) => Promise.race([p, wait(ms).then(() => late)]);
+  const [gl] = await Promise.all([by(scene?.settled() ?? false, 4000), by(document.fonts.ready, 1200)]);
+  const on = () => { sceneOn = true; root.classList.remove('no-scene'); panels(); };
+  if (gl === true) { on(); scene.reveal(true); }
+  else {
+    root.classList.add('no-scene');
+    // still on its way: the page is up with its CSS glass, which stays until the scene is fully on screen
+    scene?.ready.then((ok) => { if (ok) { root.classList.add('has-scene'); scene.reveal(true); setTimeout(on, calm.matches ? 0 : 340); } });
+  }
+  if (gl === true) root.classList.add('has-scene');
+  // a few frames under the cover: the glass reads where the panes are and draws them
+  for (let i = 0; i < 4; i++) await Promise.race([new Promise(requestAnimationFrame), wait(100)]);
   document.body.classList.remove('boot');
-  document.body.classList.add('entering');
-  setTimeout(() => document.body.classList.remove('entering'), 800);
   schedule();
   if (stale()) sync();
 })();

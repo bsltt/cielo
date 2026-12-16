@@ -673,14 +673,15 @@ kbd { justify-self: start; font: 600 .85rem var(--font); padding: 4px 10px; bord
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes lift { from { opacity: 0; transform: translateY(10px) scale(.985); } }
 @keyframes fade { from { opacity: 0; } }
-body.boot .shell { opacity: 0; }
+/* The page is put together under a cover in the ground's colour: photo, weather, glass and text are
+   all drawn and in place, and then only the cover goes. Nothing on the page animates in by itself,
+   so no part can arrive before another. */
+body::before { content: ""; position: fixed; inset: 0; z-index: 90; background: var(--ground); opacity: 0; pointer-events: none; transition: opacity var(--t3) var(--ease-out); }
+body.boot::before { opacity: 1; pointer-events: auto; transition: none; }
+body.boot :is(#scene, .photo) { transition: none; }
 /* a slow start (a cold cache) shows a small ring after a beat; a fast one never shows it */
-body.boot::after { content: ""; position: fixed; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .3); border-top-color: rgba(255, 255, 255, .95); animation: boot-spin .8s linear infinite, fade var(--t2) var(--ease-out) 260ms both; }
+body.boot::after { content: ""; z-index: 91; position: fixed; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .3); border-top-color: rgba(255, 255, 255, .95); animation: boot-spin .8s linear infinite, fade var(--t2) var(--ease-out) 260ms both; }
 @keyframes boot-spin { to { rotate: 360deg; } }
-.entering .hello { animation: rise var(--t3) var(--ease-out) both; }
-.entering .capsule { animation: fade var(--t2) var(--ease-out) 40ms both; }
-.entering .list { animation: lift var(--t3) var(--ease-out) 50ms both; }
-.entering .side > * { animation: lift var(--t3) var(--ease-out) both; animation-delay: calc(100ms + var(--i, 0) * 30ms); }
 
 @media (max-width: 720px) {
   .top { flex-direction: column; align-items: stretch; }
@@ -716,8 +717,6 @@ body.boot::after { content: ""; position: fixed; left: 50%; top: 50%; width: 26p
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-  /* the page still arrives, together and without movement */
-  .entering .hello, .entering .capsule, .entering .list, .entering .side > * { animation-name: fade !important; animation-duration: var(--t2) !important; }
 }
 
 :root.modal .shell { pointer-events: none; }
@@ -1217,13 +1216,6 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
 /* a scroller that takes focus (Chrome makes them focusable) shows the ring only from the keyboard, on its own rounded edge */
 :is(#list, .scroll, .pane, .side):focus:not(:focus-visible) { outline: none; }
 :is(#list, .scroll, .pane, .side):focus-visible { outline-offset: -3px; }
-/* the first view settles in softly: a short focus-in (a few px of blur and rise, no jump) instead of sliding text */
-@keyframes soft-in { from { opacity: 0; transform: translateY(5px); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
-.entering .hello { animation: soft-in var(--t3) var(--ease-out) both; }
-.entering .capsule { animation: soft-in var(--t3) var(--ease-out) 60ms both; }
-.entering .list { animation: soft-in var(--t3) var(--ease-out) 80ms both; }
-.entering .side > * { animation: soft-in var(--t3) var(--ease-out) both; animation-delay: calc(120ms + var(--i, 0) * 40ms); }
-@media (prefers-reduced-motion: reduce) { .entering :is(.hello, .capsule, .list, .side > *) { animation: fade var(--t2) var(--ease-out) both; } }
 
 /* ================= 1.3.28 — one motion system (motion.js) ================= */
 /* wide screens: dialogs never scale or fade as a picture; their glass shape morphs out of the
@@ -1275,7 +1267,7 @@ button, .btn, [role="button"], [role="tab"], summary, label, .capsule, .task .op
 @media (max-width: 720px) {
   .layer, .settings, .settings.open, .settings:not(.open) { transform: none; }
 }
-/* the water on the window (drops.js): over the scene, under everything else; it steps back with the scene behind a dialog */
-.drops { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity var(--t3) var(--ease-out); }
-:root.modal .drops { opacity: .45; }
-:root[data-bg="image"] .drops, :root.no-scene .drops { display: none; }
+/* the headline's numbers are cut from glass by the scene (glyphs.js): the text stays for layout,
+   selection and screen readers, with a clear fill. A little more room between the digits for the bevel */
+:root.gl-glass h1 .stat b { -webkit-text-fill-color: transparent; text-shadow: none; letter-spacing: -.035em; }
+@media (forced-colors: active) { :root.gl-glass h1 .stat b { -webkit-text-fill-color: currentColor; } }
